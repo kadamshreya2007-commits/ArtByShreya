@@ -16,6 +16,9 @@
 
   <!-- Supabase JS Client for Cloud Persistence -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- ArtByShreya Public Config (safe URL & anon key only) + Shared Cloud Service -->
+  <script src="./config.js"></script>
+  <script src="./supabase-service.js"></script>
 
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -311,16 +314,11 @@
     };
 
     // --- SUPABASE CLOUD DATABASE INTEGRATION ---
-    const SUPABASE_URL = window.__SUPABASE_URL__ || "https://artbyshreya.supabase.co";
-    const SUPABASE_ANON_KEY = window.__SUPABASE_ANON_KEY__ || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy_anon_key";
-    let supabaseClient = null;
-    try {
-      if (window.supabase && typeof window.supabase.createClient === "function") {
-        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      }
-    } catch (err) {
-      console.info("Supabase client running in offline localStorage mode:", err);
-    }
+    // Configured cleanly via config.js (public Project URL + anon key only) and supabase-service.js.
+    // NEVER store admin passwords or secret/service_role keys in frontend JavaScript.
+    const db = window.ArtByShreyaDB || null;
+    const supabaseClient = db && db.client ? db.client : null;
+    const isCloudConfigured = Boolean(db && db.isConfigured);
 
     // --- INITIAL CURATED COLLECTOR FEEDBACK & REVIEWS ---
     const INITIAL_FEEDBACK = [
@@ -603,44 +601,75 @@
 
     // --- MAIN APP COMPONENT ---
     function App() {
-      // Artworks State: loaded from localStorage and normalized to strict 5 categories
+      // Helper to normalize artwork records safely from cache or INITIAL_ARTWORKS
+      const normalizeArtworkList = (list) => {
+        if (!Array.isArray(list)) return INITIAL_ARTWORKS;
+        return list.map(a => {
+          const defaultAvail = a.id === 9 ? "prints_only" : (a.available === false ? "unavailable" : "available");
+          const availability = a.availability || defaultAvail;
+          if (Number(a.id) === 1) {
+            return {
+              ...a,
+              title: a.title || "Srimant Dagdusheth Halwai Ganpati",
+              category: normalizeCategory(a.category || "Oil/Canvas"),
+              image: a.image || "images/Dagdusheth.jpeg",
+              medium: a.medium || "Handcrafted devotional oil glazes with genuine gold leaf detailing, hand-signed by Shreya Kadam",
+              printPrices: a.printPrices || { A3: 1499, A2: 2299, A1: 3199 },
+              availability,
+              available: availability !== "unavailable"
+            };
+          }
+          return {
+            ...a,
+            category: normalizeCategory(a.category),
+            printPrices: a.printPrices || { A3: 1499, A2: 2299, A1: 3199 },
+            availability,
+            available: availability !== "unavailable"
+          };
+        });
+      };
+
+      // Artworks State: renders immediately from cloud cache / localStorage / INITIAL_ARTWORKS,
+      // then syncs live from the shared Supabase database on mount.
       const [artworks, setArtworks] = useState(() => {
+        const cloudCache = localStorage.getItem('artbyshreya_artworks_cloud_cache');
+        if (isCloudConfigured && cloudCache) {
+          try {
+            const parsedCache = JSON.parse(cloudCache);
+            if (Array.isArray(parsedCache) && parsedCache.length > 0) {
+              return normalizeArtworkList(parsedCache);
+            }
+          } catch (e) {}
+        }
         const saved = localStorage.getItem('artbyshreya_artworks');
         if (saved) {
           try {
-            const parsed = JSON.parse(saved);
-            return parsed.map(a => {
-              const defaultAvail = a.id === 9 ? "prints_only" : (a.available === false ? "unavailable" : "available");
-              const availability = a.availability || defaultAvail;
-              if (a.id === 1) {
-                return {
-                  ...a,
-                  title: "Srimant Dagdusheth Halwai Ganpati",
-                  category: "Oil/Canvas",
-                  image: "images/Dagdusheth.jpeg",
-                  medium: "Handcrafted devotional oil glazes with genuine gold leaf detailing, hand-signed by Shreya Kadam",
-                  availability,
-                  available: availability !== "unavailable"
-                };
-              }
-              return {
-                ...a,
-                category: normalizeCategory(a.category),
-                availability,
-                available: availability !== "unavailable"
-              };
-            });
-          } catch(e) {
+            return normalizeArtworkList(JSON.parse(saved));
+          } catch (e) {
             return INITIAL_ARTWORKS;
           }
         }
         return INITIAL_ARTWORKS;
       });
 
-      // ADMIN AUTHENTICATION STATE: strictly restricted behind passcode 'shreya123'
-      const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
-        return localStorage.getItem('artbyshreya_admin_session') === 'true';
+      const [isArtworksLoading, setIsArtworksLoading] = useState(isCloudConfigured);
+      const [artworksSource, setArtworksSource] = useState(isCloudConfigured ? "loading" : "unconfigured"); // "cloud" | "loading" | "local" | "unconfigured"
+      const [cloudSyncError, setCloudSyncError] = useState("");
+      const [localLegacyCount, setLocalLegacyCount] = useState(() => {
+        try {
+          const saved = localStorage.getItem('artbyshreya_artworks');
+          const parsed = saved ? JSON.parse(saved) : [];
+          return Array.isArray(parsed) ? parsed.length : 0;
+        } catch (e) {
+          return 0;
+        }
       });
+
+      // ADMIN AUTHENTICATION STATE: verified server-side via Supabase Auth + public.is_admin()
+      // (Never uses hardcoded passwords or trusts localStorage flags.)
+      const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
+      const [adminUser, setAdminUser] = useState(null);
+      const [isCheckingAdminSession, setIsCheckingAdminSession] = useState(isCloudConfigured);
 
       // Filter & Search State
       const [selectedCategory, setSelectedCategory] = useState("All");
@@ -673,58 +702,51 @@
 
       // Fetch feedback from Supabase cloud on mount if connected
       useEffect(() => {
-        if (supabaseClient) {
-          supabaseClient
-            .from('feedback')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .then(({ data, error }) => {
-              if (!error && data && data.length > 0) {
-                setFeedbackList(prev => {
-                  const cloudIds = new Set(data.map(d => d.id));
-                  const localOnly = prev.filter(p => !cloudIds.has(p.id));
-                  return [...data, ...localOnly];
-                });
-              }
-            })
-            .catch(err => console.info("Supabase sync:", err));
-        }
+        if (!isCloudConfigured || !db) return;
+        let cancelled = false;
+        db.fetchFeedback()
+          .then((cloudItems) => {
+            if (!cancelled && Array.isArray(cloudItems) && cloudItems.length > 0) {
+              setFeedbackList(cloudItems);
+            }
+          })
+          .catch((err) => {
+            console.info("Supabase feedback fetch using cached list:", err.message);
+          });
+        return () => { cancelled = true; };
       }, []);
 
       // Submit new collector feedback
       const handleAddFeedback = async (newFeedback) => {
         setFeedbackList(prev => [newFeedback, ...prev]);
-        addToast("Thank you for sharing your feedback with ArtByShreya! ✨", "success");
 
-        if (supabaseClient) {
+        if (isCloudConfigured && db) {
           try {
-            await supabaseClient.from('feedback').insert([{
-              id: newFeedback.id,
-              name: newFeedback.name,
-              city: newFeedback.city,
-              artwork_tag: newFeedback.artworkTag,
-              rating: newFeedback.rating,
-              message: newFeedback.message,
-              created_at: newFeedback.date || new Date().toISOString()
-            }]);
+            const saved = await db.createFeedback(newFeedback);
+            setFeedbackList(prev => prev.map(item => item.id === newFeedback.id ? saved : item));
+            addToast("Thank you for sharing your feedback with ArtByShreya! ✨", "success");
+            return;
           } catch (err) {
-            console.info("Supabase cloud insert cached locally:", err);
+            console.warn("Supabase feedback insert failed, kept locally:", err.message);
+            addToast("Feedback saved locally (cloud sync pending). ✨", "info");
+            return;
           }
         }
+        addToast("Thank you for sharing your feedback with ArtByShreya! ✨", "success");
       };
 
       // Admin delete feedback handler
       const handleDeleteFeedback = async (feedbackId) => {
-        setFeedbackList(prev => prev.filter(f => f.id !== feedbackId));
-        addToast("Review removed from gallery showcase", "info");
-
-        if (supabaseClient) {
+        if (isCloudConfigured && db) {
           try {
-            await supabaseClient.from('feedback').delete().eq('id', feedbackId);
+            await db.deleteFeedback(feedbackId);
           } catch (err) {
-            console.info("Supabase delete:", err);
+            addToast(`Could not remove feedback from cloud: ${err.message}`, "info");
+            return;
           }
         }
+        setFeedbackList(prev => prev.filter(f => f.id !== feedbackId));
+        addToast("Review removed from gallery showcase", "info");
       };
 
       // Direct Order Concierge State
@@ -788,14 +810,111 @@
         }, 4000);
       };
 
-      // Persistence
-      useEffect(() => {
-        localStorage.setItem('artbyshreya_artworks', JSON.stringify(artworks));
-      }, [artworks]);
+      // Persistence & Shared Cloud Synchronization
+      // Fetch artworks from Supabase on mount (single source of truth for live GitHub Pages site)
+      const refreshArtworksFromCloud = async () => {
+        if (!isCloudConfigured || !db) {
+          setIsArtworksLoading(false);
+          setArtworksSource("unconfigured");
+          return;
+        }
+        setIsArtworksLoading(true);
+        setCloudSyncError("");
+        try {
+          const cloudArtworks = await db.fetchArtworks();
+          if (cloudArtworks.length > 0) {
+            setArtworks(cloudArtworks);
+            try {
+              localStorage.setItem('artbyshreya_artworks_cloud_cache', JSON.stringify(cloudArtworks));
+            } catch (storageErr) {
+              console.warn("Could not update cloud cache:", storageErr);
+            }
+            setArtworksSource("cloud");
+          } else {
+            // Cloud table exists but has not been seeded yet — keep existing paintings visible!
+            setArtworksSource("cloud");
+          }
+        } catch (err) {
+          console.warn("Could not fetch artworks from Supabase:", err.message);
+          setCloudSyncError(err.message || "Could not reach online database.");
+          setArtworksSource("local");
+        } finally {
+          setIsArtworksLoading(false);
+        }
+      };
 
       useEffect(() => {
-        localStorage.setItem('artbyshreya_admin_session', isAdminAuthenticated ? 'true' : 'false');
-      }, [isAdminAuthenticated]);
+        refreshArtworksFromCloud();
+      }, []);
+
+      // Verify existing Supabase Auth admin session on mount & listen for auth changes
+      useEffect(() => {
+        if (!isCloudConfigured || !db) {
+          setIsCheckingAdminSession(false);
+          return;
+        }
+        let cancelled = false;
+
+        const verifySession = async (session) => {
+          if (!session || !session.user) {
+            if (!cancelled) {
+              setIsAdminAuthenticated(false);
+              setAdminUser(null);
+              setIsCheckingAdminSession(false);
+            }
+            return;
+          }
+          try {
+            const allowed = await db.isCurrentUserAdmin();
+            if (!cancelled) {
+              setIsAdminAuthenticated(allowed);
+              setAdminUser(allowed ? session.user : null);
+              setIsCheckingAdminSession(false);
+            }
+          } catch (err) {
+            if (!cancelled) {
+              setIsAdminAuthenticated(false);
+              setAdminUser(null);
+              setIsCheckingAdminSession(false);
+            }
+          }
+        };
+
+        db.getSession().then(verifySession);
+        const subscription = db.onAuthStateChange((_event, session) => {
+          verifySession(session);
+        });
+
+        return () => {
+          cancelled = true;
+          if (subscription && typeof subscription.unsubscribe === "function") {
+            subscription.unsubscribe();
+          }
+        };
+      }, []);
+
+      // Never overwrite Shreya's legacy `artbyshreya_artworks` key when connected to cloud.
+      // Only persist to `artbyshreya_artworks` in unconfigured offline preview mode.
+      useEffect(() => {
+        if (isCloudConfigured) {
+          if (artworksSource === "cloud") {
+            try {
+              localStorage.setItem('artbyshreya_artworks_cloud_cache', JSON.stringify(artworks));
+            } catch (e) {}
+          }
+          return;
+        }
+        try {
+          localStorage.setItem('artbyshreya_artworks', JSON.stringify(artworks));
+        } catch (e) {
+          console.warn("localStorage quota exceeded:", e);
+        }
+      }, [artworks, artworksSource]);
+
+      useEffect(() => {
+        // Clear legacy insecure localStorage admin flag if present
+        localStorage.removeItem('artbyshreya_admin_session');
+      }, []);
 
       useEffect(() => {
         localStorage.setItem('artbyshreya_wishlist', JSON.stringify(wishlist));
@@ -841,58 +960,174 @@ useEffect(() => {
         });
       };
 
-      // Admin CRUD Operations
-      const handleAdminLogin = (passcode) => {
-        if (passcode === "shreya123") {
-          setIsAdminAuthenticated(true);
-          addToast("Admin Studio Access Granted! Welcome, Shreya. ✨", "success");
-          return true;
+      // Admin Auth Operations (Supabase Auth Email + Password verified server-side)
+      const handleAdminLogin = async (email, password) => {
+        if (!isCloudConfigured || !db) {
+          throw new Error("Online database is not configured yet. Please complete config.js with your Supabase Project URL and anon key.");
         }
-        return false;
+        const session = await db.signInAdmin(email, password);
+        setIsAdminAuthenticated(true);
+        setAdminUser(session ? session.user : null);
+        addToast("Admin Studio Access Granted! Welcome, Shreya. ✨", "success");
+        await refreshArtworksFromCloud();
+        return true;
       };
 
-      const handleAdminLogout = () => {
+      const handleAdminLogout = async () => {
+        if (isCloudConfigured && db) {
+          await db.signOutAdmin();
+        }
         setIsAdminAuthenticated(false);
+        setAdminUser(null);
         setIsAdminOpen(false);
         setEditingArtwork(null);
         addToast("Signed out of Admin Studio Mode", "info");
       };
 
-      // Save Edited Artwork (Update / Modify in real time)
-      const handleSaveEditedArtwork = (updatedArt) => {
-        setArtworks(prev => prev.map(a => a.id === updatedArt.id ? updatedArt : a));
-        if (selectedArtworkDetail && selectedArtworkDetail.id === updatedArt.id) {
-          setSelectedArtworkDetail(updatedArt);
+      // Save Edited Artwork (uploads replacement photo to Supabase Storage if selected, then updates DB)
+      const handleSaveEditedArtwork = async (updatedArt, newImageFile = null) => {
+        if (isCloudConfigured && db) {
+          let imageUrl = updatedArt.image;
+          let imagePath = updatedArt.imagePath || null;
+          const previousImagePath = updatedArt.previousImagePath || null;
+
+          if (newImageFile) {
+            const uploaded = await db.uploadArtworkImage(newImageFile, updatedArt.title);
+            imageUrl = uploaded.url;
+            imagePath = uploaded.path;
+          }
+
+          let savedRow;
+          try {
+            savedRow = await db.updateArtwork(updatedArt.id, {
+              ...updatedArt,
+              image: imageUrl,
+              imagePath
+            });
+          } catch (err) {
+            // Roll back newly uploaded image if DB update fails
+            if (newImageFile && imagePath) {
+              await db.deleteArtworkImage(imagePath);
+            }
+            throw err;
+          }
+
+          // Clean up old Storage file only after DB update succeeds
+          if (newImageFile && previousImagePath && previousImagePath !== imagePath) {
+            await db.deleteArtworkImage(previousImagePath);
+          }
+
+          setArtworks(prev => prev.map(a => a.id === savedRow.id ? savedRow : a));
+          if (selectedArtworkDetail && selectedArtworkDetail.id === savedRow.id) {
+            setSelectedArtworkDetail(savedRow);
+          }
+          if (visualizerArtwork && visualizerArtwork.id === savedRow.id) {
+            setVisualizerArtwork(savedRow);
+          }
+          setEditingArtwork(null);
+          addToast(`Artwork "${savedRow.title}" updated on live gallery! 🎨`, "success");
+          return savedRow;
         }
-        if (visualizerArtwork && visualizerArtwork.id === updatedArt.id) {
-          setVisualizerArtwork(updatedArt);
+
+        const localUpdated = { ...updatedArt };
+        delete localUpdated.previousImagePath;
+        setArtworks(prev => prev.map(a => a.id === localUpdated.id ? localUpdated : a));
+        if (selectedArtworkDetail && selectedArtworkDetail.id === localUpdated.id) {
+          setSelectedArtworkDetail(localUpdated);
+        }
+        if (visualizerArtwork && visualizerArtwork.id === localUpdated.id) {
+          setVisualizerArtwork(localUpdated);
         }
         setEditingArtwork(null);
-        addToast(`Artwork "${updatedArt.title}" updated successfully! 🎨`, "success");
+        addToast(`Artwork "${localUpdated.title}" updated locally.`, "info");
+        return localUpdated;
       };
 
-      // Delete Artwork with confirmation
-      const handleDeleteArtwork = (art) => {
-        if (window.confirm(`Are you sure you want to permanently delete "${art.title}" from the gallery catalog?\n\nThis action cannot be undone.`)) {
-          setArtworks(prev => prev.filter(a => a.id !== art.id));
-          if (selectedArtworkDetail && selectedArtworkDetail.id === art.id) {
-            setSelectedArtworkDetail(null);
-          }
-          if (editingArtwork && editingArtwork.id === art.id) {
-            setEditingArtwork(null);
-          }
-          addToast(`"${art.title}" has been deleted from the gallery catalog.`, "info");
+      // Delete Artwork with confirmation (removes DB row + uploaded Storage image)
+      const handleDeleteArtwork = async (art) => {
+        if (!window.confirm(`Are you sure you want to permanently delete "${art.title}" from the gallery catalog?\n\nThis action cannot be undone.`)) {
+          return;
         }
+
+        if (isCloudConfigured && db) {
+          try {
+            await db.deleteArtwork(art.id, art.imagePath || null, art);
+          } catch (err) {
+            addToast(`Failed to delete artwork: ${err.message}`, "info");
+            return;
+          }
+        } else if (db && typeof db.recordLocalTombstone === "function") {
+          db.recordLocalTombstone(art);
+        }
+
+        setArtworks(prev => prev.filter(a => a.id !== art.id));
+        if (selectedArtworkDetail && selectedArtworkDetail.id === art.id) {
+          setSelectedArtworkDetail(null);
+        }
+        if (editingArtwork && editingArtwork.id === art.id) {
+          setEditingArtwork(null);
+        }
+        addToast(`"${art.title}" has been deleted from the gallery catalog.`, "info");
       };
 
-      // Add New Artwork
-      const handleAddNewArtwork = (newArt) => {
+      // Add New Artwork (uploads photo to Supabase Storage if selected, then inserts DB row)
+      const handleAddNewArtwork = async (newArt, imageFile = null) => {
+        if (isCloudConfigured && db) {
+          let imageUrl = newArt.image;
+          let imagePath = newArt.imagePath || null;
+
+          if (imageFile) {
+            const uploaded = await db.uploadArtworkImage(imageFile, newArt.title);
+            imageUrl = uploaded.url;
+            imagePath = uploaded.path;
+          }
+
+          let savedRow;
+          try {
+            savedRow = await db.createArtwork({
+              ...newArt,
+              image: imageUrl,
+              imagePath
+            }, { clearTombstone: true });
+          } catch (err) {
+            if (imageFile && imagePath) {
+              await db.deleteArtworkImage(imagePath);
+            }
+            throw err;
+          }
+
+          setArtworks(prev => [savedRow, ...prev]);
+          setArtworksSource("cloud");
+          addToast(`Artwork "${savedRow.title}" published to live cloud gallery! 🎨`, "success");
+          return savedRow;
+        }
+
         setArtworks(prev => [newArt, ...prev]);
-        addToast(`Artwork "${newArt.title}" published to live gallery! 🎨`, "success");
+        addToast(`Artwork "${newArt.title}" saved locally (configure Supabase to publish live).`, "info");
+        return newArt;
       };
 
       // Real-time Artwork Availability Status Update
-      const handleUpdateArtworkAvailability = (artworkId, availability) => {
+      const handleUpdateArtworkAvailability = async (artworkId, availability) => {
+        const statusLabel = availability === "available"
+          ? "Available (Original & Prints)"
+          : (availability === "prints_only" ? "Only Prints Available (Original Sold)" : "Sold Out / Unavailable");
+
+        if (isCloudConfigured && db) {
+          try {
+            const savedRow = await db.updateArtworkAvailability(artworkId, availability);
+            setArtworks(prev => prev.map(a => a.id === savedRow.id ? savedRow : a));
+            if (selectedArtworkDetail && selectedArtworkDetail.id === savedRow.id) {
+              setSelectedArtworkDetail(savedRow);
+            }
+            addToast(`Live availability updated: ${statusLabel} ✨`, "success");
+            return;
+          } catch (err) {
+            addToast(`Failed to update availability: ${err.message}`, "info");
+            return;
+          }
+        }
+
         setArtworks(prev => prev.map(a => {
           if (a.id === artworkId) {
             return {
@@ -903,13 +1138,43 @@ useEffect(() => {
           }
           return a;
         }));
-        const statusLabel = availability === "available"
-          ? "Available (Original & Prints)"
-          : (availability === "prints_only" ? "Only Prints Available (Original Sold)" : "Sold Out / Unavailable");
-        addToast(`Availability updated: ${statusLabel} ✨`, "success");
+        addToast(`Availability updated locally: ${statusLabel} ✨`, "success");
+      };
+
+      // One-click migration helper: imports localStorage paintings (including base64 photos) into Supabase
+      const handleImportLocalArtworks = async (onProgress) => {
+        if (!isCloudConfigured || !db) {
+          throw new Error("Please configure Supabase in config.js first.");
+        }
+        let localList = [];
+        try {
+          const saved = localStorage.getItem('artbyshreya_artworks');
+          const parsed = saved ? JSON.parse(saved) : [];
+          if (Array.isArray(parsed)) localList = parsed;
+        } catch (e) {
+          throw new Error("Could not read localStorage paintings.");
+        }
+        if (localList.length === 0) {
+          localList = INITIAL_ARTWORKS;
+        }
+        const result = await db.importLocalArtworksToCloud(localList, onProgress);
+        if (Array.isArray(result.artworks) && result.artworks.length > 0) {
+          setArtworks(result.artworks);
+          setArtworksSource("cloud");
+        }
+        setLocalLegacyCount(localList.length);
+        return result;
       };
 
 
+
+      // Keep Hero spotlight locked safely to Dagdusheth Ganpati (id=1) or first featured artwork
+      const heroArtwork = useMemo(() => {
+        return artworks.find(a => Number(a.id) === 1)
+          || artworks.find(a => a.featured)
+          || artworks[0]
+          || INITIAL_ARTWORKS[0];
+      }, [artworks]);
 
       // Filtered & Sorted Artworks
       const filteredArtworks = useMemo(() => {
@@ -1353,7 +1618,7 @@ useEffect(() => {
                           <div className="absolute top-3 right-3">
                             <button
                               onClick={() => {
-                                setVisualizerArtwork(artworks[0] || INITIAL_ARTWORKS[0]);
+                                setVisualizerArtwork(heroArtwork);
                                 setIsVisualizerOpen(true);
                               }}
                               className="p-2 rounded-full bg-black/75 backdrop-blur-md text-zinc-200 hover:text-white hover:bg-purple-600 transition-colors border border-white/20 shadow-lg"
@@ -1369,7 +1634,7 @@ useEffect(() => {
                               Oil Glazes & Gold Leaf · 18×24 in
                             </span>
                             <button
-                              onClick={() => setSelectedArtworkDetail(artworks[0] || INITIAL_ARTWORKS[0])}
+                              onClick={() => setSelectedArtworkDetail(heroArtwork)}
                               className="text-[11px] font-mono text-amber-300 bg-black/80 hover:bg-amber-500 hover:text-black backdrop-blur-md px-3 py-1 rounded-md border border-amber-500/40 transition-colors flex items-center gap-1"
                             >
                               <Icon name="maximize" className="w-3 h-3" />
@@ -1411,7 +1676,7 @@ useEffect(() => {
                               <div className="font-mono text-lg font-bold text-purple-300">₹1,699</div>
                             </div>
                             <button
-                              onClick={() => handlePlaceOrder(artworks[0] || INITIAL_ARTWORKS[0], "original", "A3", "Unframed", 16500)}
+                              onClick={() => handlePlaceOrder(heroArtwork, "original", "A3", "Unframed", heroArtwork.originalPrice || 14999)}
                               className="btn-gold px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-amber-950/40"
                               title="Place Direct Order via WhatsApp"
                             >
@@ -1524,6 +1789,14 @@ useEffect(() => {
                   </div>
 
                 </div>
+
+                {/* Subtle live sync status */}
+                {isArtworksLoading && (
+                  <div className="mb-6 flex items-center justify-center gap-2 text-xs font-mono text-purple-300">
+                    <span className="w-2 h-2 rounded-full bg-purple-400 animate-ping"></span>
+                    <span>Syncing latest paintings from online gallery...</span>
+                  </div>
+                )}
 
                 {/* ARTWORKS GRID */}
                 {filteredArtworks.length === 0 ? (
@@ -2083,11 +2356,19 @@ useEffect(() => {
           )}
 
 
-          {/* 8. ADMIN STUDIO PORTAL & PASSCODE AUTHENTICATION MODAL */}
+          {/* 8. ADMIN STUDIO PORTAL & SUPABASE AUTHENTICATION MODAL */}
           {isAdminOpen && (
             <AdminPortalModal 
               isOpen={isAdminOpen}
               isAuthenticated={isAdminAuthenticated}
+              isCheckingSession={isCheckingAdminSession}
+              adminUser={adminUser}
+              isCloudConfigured={isCloudConfigured}
+              artworksSource={artworksSource}
+              cloudSyncError={cloudSyncError}
+              localLegacyCount={localLegacyCount}
+              onRefreshCloud={refreshArtworksFromCloud}
+              onImportLocalArtworks={handleImportLocalArtworks}
               onLogin={handleAdminLogin}
               onLogout={handleAdminLogout}
               onClose={() => setIsAdminOpen(false)}
@@ -2733,32 +3014,71 @@ useEffect(() => {
       const [medium, setMedium] = useState(artwork.medium);
       const [dimensions, setDimensions] = useState(artwork.dimensions);
       const [image, setImage] = useState(artwork.image);
+      const [newImageFile, setNewImageFile] = useState(null);
+      const [imagePreviewUrl, setImagePreviewUrl] = useState("");
       const [originalPrice, setOriginalPrice] = useState(artwork.originalPrice);
-      const [printPriceA3, setPrintPriceA3] = useState(artwork.printPrices.A3);
-      const [printPriceA2, setPrintPriceA2] = useState(artwork.printPrices.A2);
-      const [printPriceA1, setPrintPriceA1] = useState(artwork.printPrices.A1);
+      const [printPriceA3, setPrintPriceA3] = useState((artwork.printPrices && artwork.printPrices.A3) || 1499);
+      const [printPriceA2, setPrintPriceA2] = useState((artwork.printPrices && artwork.printPrices.A2) || 2299);
+      const [printPriceA1, setPrintPriceA1] = useState((artwork.printPrices && artwork.printPrices.A1) || 3199);
       const [description, setDescription] = useState(artwork.description);
       const [availability, setAvailability] = useState(artwork.availability || (artwork.available ? "available" : "unavailable"));
+      const [isSaving, setIsSaving] = useState(false);
+      const [saveError, setSaveError] = useState("");
 
-      const handleSave = (e) => {
+      useEffect(() => {
+        return () => {
+          if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+        };
+      }, [imagePreviewUrl]);
+
+      const handleReplaceImageFile = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setSaveError("");
+        const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+        if (!validTypes.includes((file.type || "").toLowerCase())) {
+          setSaveError("Please select a JPG, PNG, WebP, or GIF image.");
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          setSaveError("Image must be 10 MB or smaller.");
+          return;
+        }
+        if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+        setNewImageFile(file);
+        setImagePreviewUrl(URL.createObjectURL(file));
+      };
+
+      const handleSave = async (e) => {
         e.preventDefault();
-        onSave({
-          ...artwork,
-          title,
-          category,
-          medium,
-          dimensions,
-          image,
-          originalPrice: Number(originalPrice),
-          printPrices: {
-            A3: Number(printPriceA3),
-            A2: Number(printPriceA2),
-            A1: Number(printPriceA1)
-          },
-          description,
-          availability,
-          available: availability !== "unavailable"
-        });
+        setSaveError("");
+        setIsSaving(true);
+        try {
+          await onSave(
+            {
+              ...artwork,
+              title,
+              category,
+              medium,
+              dimensions,
+              image,
+              previousImagePath: artwork.imagePath || null,
+              originalPrice: Number(originalPrice),
+              printPrices: {
+                A3: Number(printPriceA3),
+                A2: Number(printPriceA2),
+                A1: Number(printPriceA1)
+              },
+              description,
+              availability,
+              available: availability !== "unavailable"
+            },
+            newImageFile
+          );
+        } catch (err) {
+          setSaveError(err.message || "Could not save artwork changes. Please try again.");
+          setIsSaving(false);
+        }
       };
 
       return (
@@ -2825,6 +3145,51 @@ useEffect(() => {
                   onChange={(e) => setMedium(e.target.value)}
                   className="w-full bg-obsidian border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
                 />
+              </div>
+
+              {/* Artwork Image Update (Uploads to Supabase Storage when file selected) */}
+              <div className="p-4 rounded-xl bg-obsidian border border-zinc-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-mono text-amber-300 font-bold">Artwork Photo:</label>
+                  {newImageFile && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+                        setNewImageFile(null);
+                        setImagePreviewUrl("");
+                      }}
+                      className="text-[10px] font-mono text-zinc-400 hover:text-white underline"
+                    >
+                      Keep current image
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <img
+                    src={imagePreviewUrl || image}
+                    alt={title}
+                    className="w-14 h-16 object-cover rounded-lg border border-white/10 shrink-0"
+                  />
+                  <div className="flex-1 space-y-2 min-w-0">
+                    <label className="w-full flex items-center justify-center gap-2 bg-zinc-900 border border-dashed border-purple-500/50 hover:border-amber-400 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono cursor-pointer transition-colors">
+                      <span>{newImageFile ? `📁 Selected: ${newImageFile.name}` : "📁 Replace Image File (Cloud Upload)"}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={handleReplaceImageFile}
+                        className="hidden"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Or paste public image URL / path (e.g. images/arjun.jpeg)"
+                      value={image}
+                      onChange={(e) => setImage(e.target.value)}
+                      className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-1.5 text-[11px] text-zinc-300 font-mono focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* Pricing Grid */}
@@ -2923,12 +3288,21 @@ useEffect(() => {
                 </div>
               </div>
 
+              {saveError && (
+                <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs font-mono text-red-300">
+                  {saveError}
+                </div>
+              )}
+
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full btn-gold py-3 rounded-xl text-xs font-bold font-mono tracking-wider"
+                  disabled={isSaving}
+                  className={`w-full btn-gold py-3 rounded-xl text-xs font-bold font-mono tracking-wider ${isSaving ? 'opacity-60 cursor-not-allowed' : ''}`}
                 >
-                  Save Modifications to Live Storefront
+                  {isSaving
+                    ? (newImageFile ? "Uploading Photo & Saving to Live Storefront..." : "Saving Changes to Live Storefront...")
+                    : "Save Modifications to Live Storefront"}
                 </button>
               </div>
             </form>
@@ -4095,15 +4469,20 @@ Please let me know about availability, payment options, and delivery timeline. I
     }
 
     // --- ADMIN DASHBOARD & STUDIO MANAGEMENT PORTAL ---
-    // Passcode: shreya123
-    // Manages: Full inventory CRUD, New Artwork creation with availability, Real-time status toggles, and Registered Collectors
+    // Secured via Supabase Auth (Email + Password) and PostgreSQL Row Level Security (RLS).
+    // ZERO hardcoded passwords or secret keys exist in frontend code.
     function AdminPortalModal({
-      isOpen, isAuthenticated, onLogin, onLogout, onClose,
+      isOpen, isAuthenticated, isCheckingSession, adminUser,
+      isCloudConfigured, artworksSource, cloudSyncError, localLegacyCount,
+      onRefreshCloud, onImportLocalArtworks,
+      onLogin, onLogout, onClose,
       artworks, onAddArtwork, onEditArtwork, onDeleteArtwork,
       onUpdateAvailability, registeredUsers = [],
       feedbackList = [], onDeleteFeedback
     }) {
-      const [passcode, setPasscode] = useState("");
+      const [adminEmail, setAdminEmail] = useState("");
+      const [adminPassword, setAdminPassword] = useState("");
+      const [isLoggingIn, setIsLoggingIn] = useState(false);
       const [authError, setAuthError] = useState("");
       const [activeTab, setActiveTab] = useState("catalog"); // "catalog", "add", "collectors", "feedback"
 
@@ -4113,45 +4492,73 @@ Please let me know about availability, payment options, and delivery timeline. I
       const [newMedium, setNewMedium] = useState("Oil Glazes on Linen");
       const [newDimensions, setNewDimensions] = useState("18×24 in");
       const [newImage, setNewImage] = useState("images/krishna.jpeg");
+      const [newImageFile, setNewImageFile] = useState(null);
+      const [newImagePreview, setNewImagePreview] = useState("");
       const [newOriginalPrice, setNewOriginalPrice] = useState(15000);
       const [newPrintPriceA3, setNewPrintPriceA3] = useState(1499);
       const [newPrintPriceA2, setNewPrintPriceA2] = useState(2299);
       const [newPrintPriceA1, setNewPrintPriceA1] = useState(3199);
       const [newDesc, setNewDesc] = useState("");
       const [newAvailability, setNewAvailability] = useState("available"); // "available", "prints_only", "unavailable"
+      const [isPublishing, setIsPublishing] = useState(false);
+      const [publishStatus, setPublishStatus] = useState("");
+      const [publishError, setPublishError] = useState("");
+
+      // Migration State
+      const [isImporting, setIsImporting] = useState(false);
+      const [importStatus, setImportStatus] = useState("");
+
+      useEffect(() => {
+        return () => {
+          if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+        };
+      }, [newImagePreview]);
 
       const handleImageFileUpload = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setNewImage(reader.result);
-        };
-        reader.readAsDataURL(file);
+        setPublishError("");
+        const validTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+        if (!validTypes.includes((file.type || "").toLowerCase())) {
+          setPublishError("Please choose a JPG, PNG, WebP, or GIF image.");
+          return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          setPublishError("Image is too large (max 10 MB). Please choose a smaller photo.");
+          return;
+        }
+        if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+        setNewImageFile(file);
+        setNewImagePreview(URL.createObjectURL(file));
       };
 
-      const handleLoginSubmit = (e) => {
+      const handleLoginSubmit = async (e) => {
         e.preventDefault();
-        const success = onLogin(passcode);
-        if (!success) {
-          setAuthError("Incorrect studio passcode. Please try again.");
-        } else {
-          setAuthError("");
-          setPasscode("");
+        setAuthError("");
+        setIsLoggingIn(true);
+        try {
+          await onLogin(adminEmail, adminPassword);
+          setAdminPassword("");
+        } catch (err) {
+          setAuthError(err.message || "Could not sign in. Check your admin email and password.");
+        } finally {
+          setIsLoggingIn(false);
         }
       };
 
-      const handleAddArtworkSubmit = (e) => {
+      const handleAddArtworkSubmit = async (e) => {
         e.preventDefault();
-        if (!newTitle) return;
+        if (!newTitle.trim()) return;
+        setPublishError("");
+        setIsPublishing(true);
+        setPublishStatus(newImageFile && isCloudConfigured ? "Uploading painting photo to cloud storage..." : "Saving artwork to database...");
 
         const newArt = {
-          id: Date.now(),
-          title: newTitle,
+          title: newTitle.trim(),
           category: newCategory,
           medium: newMedium,
           dimensions: newDimensions,
-          image: newImage || "images/krishna.jpeg",
+          image: newImage.trim() || "images/krishna.jpeg",
           originalPrice: Number(newOriginalPrice),
           printPrices: {
             A3: Number(newPrintPriceA3),
@@ -4165,11 +4572,62 @@ Please let me know about availability, payment options, and delivery timeline. I
           likes: 1
         };
 
-        onAddArtwork(newArt);
-        setNewTitle("");
-        setNewDesc("");
-        setNewAvailability("available");
-        setActiveTab("catalog");
+        try {
+          await onAddArtwork(newArt, newImageFile);
+          setNewTitle("");
+          setNewDesc("");
+          setNewImage("images/krishna.jpeg");
+          if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+          setNewImagePreview("");
+          setNewImageFile(null);
+          setNewAvailability("available");
+          setActiveTab("catalog");
+        } catch (err) {
+          setPublishError(err.message || "Could not publish artwork. Please try again.");
+        } finally {
+          setIsPublishing(false);
+          setPublishStatus("");
+        }
+      };
+
+      const handleImportClick = async () => {
+        setIsImporting(true);
+        setImportStatus("Checking local paintings...");
+        try {
+          const result = await onImportLocalArtworks((msg) => setImportStatus(msg));
+          const existingCount = result.skippedExisting !== undefined ? result.skippedExisting : result.skipped;
+          const deletedCount = result.skippedDeleted || 0;
+          const parts = [
+            `Imported ${result.imported} painting(s)`,
+            `skipped ${existingCount} already in cloud`
+          ];
+          if (deletedCount > 0) {
+            parts.push(`skipped ${deletedCount} previously deleted`);
+          }
+          let summary = `✓ ${parts.join(', ')}.`;
+          if (result.cloudTombstonesActive === false) {
+            summary += " (Tip: run supabase/migration_deleted_artworks.sql for cross-device deletion tracking.)";
+          }
+          setImportStatus(result.errors.length > 0 ? `${summary} (${result.errors.length} error(s): ${result.errors[0]})` : summary);
+        } catch (err) {
+          setImportStatus(`Error: ${err.message}`);
+        } finally {
+          setIsImporting(false);
+        }
+      };
+
+      const getImageSourceBadge = (imgUrl) => {
+        if (!imgUrl) return null;
+        if (imgUrl.startsWith("data:image/")) {
+          return <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">Local Base64</span>;
+        }
+        if (/^https?:\/\//i.test(imgUrl) && imgUrl.includes("supabase.co")) {
+          return <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">☁ Cloud URL</span>;
+        }
+        if (/^https?:\/\//i.test(imgUrl)) {
+          return <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-purple-500/15 text-purple-300 border border-purple-500/30">External URL</span>;
+        }
+        return <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-zinc-800 text-zinc-400 border border-zinc-700">Static Path</span>;
       };
 
       return (
@@ -4181,7 +4639,7 @@ Please let me know about availability, payment options, and delivery timeline. I
               <Icon name="close" className="w-5 h-5" />
             </button>
 
-            {/* If NOT Authenticated, show Passcode Lock Login Dialog */}
+            {/* If NOT Authenticated, show Supabase Admin Sign-In Dialog */}
             {!isAuthenticated ? (
               <div className="max-w-sm mx-auto py-8 text-center space-y-4">
                 <div className="w-14 h-14 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-amber-300 mx-auto flex items-center justify-center">
@@ -4190,26 +4648,60 @@ Please let me know about availability, payment options, and delivery timeline. I
                 <div>
                   <h3 className="font-cinzel text-xl font-bold text-white">Studio Admin Access</h3>
                   <p className="text-xs text-zinc-400 font-mono mt-1">
-                    Passcode restricted area for Shreya Kadam. Public visitors cannot edit or delete inventory.
+                    Secured with Supabase Auth. Only Shreya Kadam's verified admin account can modify the live gallery.
                   </p>
                 </div>
 
-                <form onSubmit={handleLoginSubmit} className="space-y-3">
-                  <input 
-                    type="password"
-                    placeholder="Enter Studio Passcode"
-                    value={passcode}
-                    onChange={(e) => setPasscode(e.target.value)}
-                    className="w-full bg-obsidian border border-zinc-700 rounded-xl px-4 py-2.5 text-xs text-white text-center font-mono focus:outline-none focus:border-amber-400 tracking-wider"
-                  />
-                  {authError && <p className="text-xs text-red-400 font-mono">{authError}</p>}
-                  <button 
-                    type="submit"
-                    className="w-full btn-gold py-2.5 rounded-xl text-xs font-bold font-mono tracking-wider"
-                  >
-                    Unlock Studio Controls
-                  </button>
-                </form>
+                {!isCloudConfigured ? (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-left space-y-2 text-xs font-mono text-amber-200">
+                    <div className="font-bold text-amber-300">Setup Required: Connect Supabase</div>
+                    <p className="text-[11px] text-zinc-300 leading-relaxed">
+                      To enable live cloud publishing and secure admin login, add your public Supabase <span className="text-white">Project URL</span> and <span className="text-white">anon key</span> to <span className="text-amber-300">config.js</span>.
+                    </p>
+                    <p className="text-[10px] text-zinc-400">
+                      Never store secret keys or passwords in frontend files. Follow the steps in <span className="text-white">SUPABASE_SETUP.md</span>.
+                    </p>
+                  </div>
+                ) : isCheckingSession ? (
+                  <div className="py-4 text-xs font-mono text-purple-300">
+                    Verifying active admin session...
+                  </div>
+                ) : (
+                  <form onSubmit={handleLoginSubmit} className="space-y-3 text-left">
+                    <div>
+                      <label className="text-[10px] font-mono text-zinc-400 uppercase block mb-1">Admin Email</label>
+                      <input 
+                        type="email"
+                        required
+                        autoComplete="email"
+                        placeholder="you@example.com"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        className="w-full bg-obsidian border border-zinc-700 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-mono text-zinc-400 uppercase block mb-1">Password</label>
+                      <input 
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        placeholder="Enter Admin Password"
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        className="w-full bg-obsidian border border-zinc-700 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    {authError && <p className="text-xs text-red-400 font-mono text-center">{authError}</p>}
+                    <button 
+                      type="submit"
+                      disabled={isLoggingIn}
+                      className={`w-full btn-gold py-2.5 rounded-xl text-xs font-bold font-mono tracking-wider ${isLoggingIn ? 'opacity-60 cursor-not-allowed' : ''}`}
+                    >
+                      {isLoggingIn ? "Signing In..." : "Unlock Studio Controls"}
+                    </button>
+                  </form>
+                )}
               </div>
             ) : (
               /* Authenticated Admin Management Interface */
@@ -4219,7 +4711,16 @@ Please let me know about availability, payment options, and delivery timeline. I
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
                   <div>
                     <h3 className="font-cinzel text-2xl font-bold text-white">Shreya Kadam · Studio Manager</h3>
-                    <div className="text-xs font-mono text-amber-300 mt-0.5">Admin Level Authorized · Real-Time Inventory & Availability Control</div>
+                    <div className="text-xs font-mono text-amber-300 mt-0.5 flex flex-wrap items-center gap-2">
+                      <span>{adminUser && adminUser.email ? `Signed in: ${adminUser.email}` : "Admin Level Authorized"}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] border ${
+                        artworksSource === "cloud"
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                          : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                      }`}>
+                        {artworksSource === "cloud" ? "● Supabase Cloud Live" : "● Offline Fallback"}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Navigation Tabs */}
@@ -4261,6 +4762,42 @@ Please let me know about availability, payment options, and delivery timeline. I
                 {/* TAB 1: MANAGE ARTWORKS CATALOG (LIVE AVAILABILITY, EDIT & DELETE CRUD) */}
                 {activeTab === "catalog" && (
                   <div className="space-y-3">
+                    {cloudSyncError && (
+                      <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs font-mono text-red-300 flex items-center justify-between gap-3">
+                        <span>Cloud sync issue: {cloudSyncError}</span>
+                        <button onClick={onRefreshCloud} className="underline text-amber-300 shrink-0">Retry</button>
+                      </div>
+                    )}
+
+                    {/* Optional One-Click Migration Helper for paintings saved in localStorage */}
+                    {isCloudConfigured && (
+                      <div className="p-3 rounded-xl bg-obsidian border border-purple-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] font-mono">
+                        <div className="text-zinc-300">
+                          {localLegacyCount > 0
+                            ? `Found ${localLegacyCount} painting(s) saved in this browser's localStorage. Sync any missing ones & photos to Supabase:`
+                            : "Sync live catalog with Supabase or seed initial paintings:"}
+                          {importStatus && <div className="text-amber-300 mt-1">{importStatus}</div>}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={onRefreshCloud}
+                            className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+                          >
+                            ↻ Refresh
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isImporting}
+                            onClick={handleImportClick}
+                            className={`px-3 py-1.5 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 font-bold ${isImporting ? 'opacity-60 cursor-not-allowed' : ''}`}
+                          >
+                            {isImporting ? "Importing..." : "☁ Import Local to Cloud"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex justify-between items-center text-xs font-mono text-zinc-400">
                       <span>Total Artworks in Gallery: {artworks.length}</span>
                       <button
@@ -4279,7 +4816,10 @@ Please let me know about availability, payment options, and delivery timeline. I
                             <div className="flex items-center gap-3">
                               <img src={art.image} alt={art.title} className="w-12 h-14 object-cover rounded-md border border-white/10" />
                               <div>
-                                <div className="font-cinzel text-sm font-bold text-white">{art.title}</div>
+                                <div className="font-cinzel text-sm font-bold text-white flex items-center gap-2 flex-wrap">
+                                  <span>{art.title}</span>
+                                  {getImageSourceBadge(art.image)}
+                                </div>
                                 <div className="text-[11px] font-mono text-zinc-400">
                                   <span className="text-purple-300 font-semibold">{art.category}</span> · {art.dimensions} · Original: <span className="text-amber-300 font-bold">{formatINR(art.originalPrice)}</span>
                                 </div>
@@ -4412,29 +4952,55 @@ Please let me know about availability, payment options, and delivery timeline. I
                         <label className="text-xs font-mono text-zinc-400 block mb-1">Artwork Image:</label>
                         <div className="space-y-2">
                           <label className="w-full flex items-center justify-center gap-2 bg-obsidian border border-dashed border-purple-500/50 hover:border-amber-400 rounded-xl px-3 py-2 text-xs text-amber-300 font-mono cursor-pointer transition-colors">
-                            <span>📁 Upload Image File</span>
+                            <span>{newImageFile ? `📁 ${newImageFile.name}` : "📁 Upload Image File (Cloud)"}</span>
                             <input
                               type="file"
-                              accept="image/*"
+                              accept="image/jpeg,image/png,image/webp,image/gif"
                               onChange={handleImageFileUpload}
                               className="hidden"
                             />
                           </label>
                           <input 
                             type="text"
-                            placeholder="Or paste image URL / path (e.g. images/new.jpeg)"
+                            placeholder="Or paste image URL / path (e.g. images/arjun.jpeg)"
                             value={newImage}
-                            onChange={(e) => setNewImage(e.target.value)}
+                            onChange={(e) => {
+                              setNewImage(e.target.value);
+                              if (newImageFile) {
+                                if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+                                setNewImagePreview("");
+                                setNewImageFile(null);
+                              }
+                            }}
                             className="w-full bg-obsidian border border-zinc-700 rounded-xl px-3 py-1.5 text-[11px] text-zinc-300 font-mono focus:outline-none focus:border-purple-500"
                           />
                         </div>
                       </div>
                     </div>
 
-                    {newImage && (
-                      <div className="flex items-center gap-3 p-2.5 rounded-xl bg-obsidian border border-zinc-800">
-                        <img src={newImage} alt="Preview" className="w-12 h-14 object-cover rounded-lg border border-white/10" />
-                        <span className="text-[11px] font-mono text-emerald-400">✓ Image ready to publish</span>
+                    {(newImagePreview || newImage) && (
+                      <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-obsidian border border-zinc-800">
+                        <div className="flex items-center gap-3">
+                          <img src={newImagePreview || newImage} alt="Preview" className="w-12 h-14 object-cover rounded-lg border border-white/10" />
+                          <span className="text-[11px] font-mono text-emerald-400">
+                            {newImageFile
+                              ? `✓ Ready to upload "${newImageFile.name}" (${(newImageFile.size / 1024).toFixed(0)} KB) to Supabase Storage`
+                              : "✓ Image URL ready to publish"}
+                          </span>
+                        </div>
+                        {newImageFile && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+                              setNewImagePreview("");
+                              setNewImageFile(null);
+                            }}
+                            className="text-[10px] font-mono text-zinc-400 hover:text-white underline"
+                          >
+                            Clear file
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -4535,12 +5101,19 @@ Please let me know about availability, payment options, and delivery timeline. I
                       ></textarea>
                     </div>
 
+                    {publishError && (
+                      <div className="p-3 rounded-xl bg-red-950/60 border border-red-500/40 text-xs font-mono text-red-300">
+                        {publishError}
+                      </div>
+                    )}
+
                     <button
                       type="submit"
-                      className="btn-purple px-6 py-3 rounded-xl text-xs font-bold tracking-wider font-mono flex items-center gap-2 cursor-pointer"
+                      disabled={isPublishing}
+                      className={`btn-purple px-6 py-3 rounded-xl text-xs font-bold tracking-wider font-mono flex items-center gap-2 cursor-pointer ${isPublishing ? 'opacity-60 cursor-not-allowed' : ''}`}
                     >
                       <Icon name="palette" className="w-4 h-4" />
-                      <span>Publish New Artwork to Live Storefront</span>
+                      <span>{isPublishing ? (publishStatus || "Publishing...") : "Publish New Artwork to Live Storefront"}</span>
                     </button>
                   </form>
                 )}
