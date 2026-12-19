@@ -1,0 +1,25 @@
+{
+  "name": "artbyshreya",
+  "version": "1.0.0",
+  "description": "Exclusive gallery-grade online store and fine art portfolio by Shreya Kadam - Where Fine Art Meets Technological Precision",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "serve": "node server.js"
+  },
+  "keywords": [
+    "art",
+    "portfolio",
+    "fine-art",
+    "gallery",
+    "oil-paintings",
+    "acrylic",
+    "devotional",
+    "shreya-kadam",
+    "software-engineer",
+    "ecommerce"
+  ],
+  "author": "Shreya Kadam <https://github.com/shreyakadam>",
+  "license": "MIT"
+}
