@@ -2,7 +2,7 @@
 <html lang="en" class="scroll-smooth dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>ArtByShreya | Fine Art Gallery & Bespoke Studio</title>
   <meta name="description" content="Exclusive gallery-grade online store and portfolio of original paintings, archival prints, and custom commissions by Shreya Kadam — Fine Artist & Future Software Engineer.">
   
@@ -91,13 +91,28 @@
     :root {
       color-scheme: dark;
     }
+    html {
+      overflow-x: clip;
+      -webkit-text-size-adjust: 100%;
+    }
     body {
       background-color: #0B0B0C;
       color: #F3F4F6;
       font-family: 'Plus Jakarta Sans', sans-serif;
-      overflow-x: hidden;
-      selection-background-color: #9333EA;
-      selection-color: #FFFFFF;
+      overflow-x: clip;
+      overscroll-behavior-x: none;
+      -webkit-tap-highlight-color: transparent;
+      max-width: 100%;
+    }
+    img, svg, video, canvas {
+      max-width: 100%;
+    }
+    .scrollbar-none {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .scrollbar-none::-webkit-scrollbar {
+      display: none;
     }
     ::selection {
       background: #7928CA;
@@ -113,37 +128,50 @@
         #0B0B0C;
     }
 
+    /* Clipped fixed backdrop container prevents orbs from causing horizontal overflow or scroll repaints */
+    .ambient-orbs-layer {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+      contain: strict;
+    }
+
     .ambient-orb-1 {
       position: absolute;
-      width: 500px;
-      height: 500px;
+      width: min(500px, 85vw);
+      height: min(500px, 85vw);
       border-radius: 50%;
       background: radial-gradient(circle, rgba(168, 85, 247, 0.22) 0%, rgba(147, 51, 234, 0.03) 70%, transparent 100%);
       filter: blur(80px);
       pointer-events: none;
       z-index: 0;
+      will-change: transform, opacity;
     }
 
     .ambient-orb-2 {
       position: absolute;
-      width: 450px;
-      height: 450px;
+      width: min(450px, 80vw);
+      height: min(450px, 80vw);
       border-radius: 50%;
       background: radial-gradient(circle, rgba(236, 72, 153, 0.2) 0%, rgba(217, 70, 239, 0.02) 70%, transparent 100%);
       filter: blur(90px);
       pointer-events: none;
       z-index: 0;
+      will-change: transform, opacity;
     }
 
     .ambient-orb-3 {
       position: absolute;
-      width: 400px;
-      height: 400px;
+      width: min(400px, 75vw);
+      height: min(400px, 75vw);
       border-radius: 50%;
       background: radial-gradient(circle, rgba(234, 179, 8, 0.15) 0%, transparent 70%);
       filter: blur(75px);
       pointer-events: none;
       z-index: 0;
+      will-change: transform, opacity;
     }
 
     /* Fine Glassmorphism */
@@ -157,13 +185,29 @@
     .glass-card {
       background: rgba(24, 23, 31, 0.65);
       backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid rgba(168, 85, 247, 0.18);
-      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+      contain: layout style;
     }
-    .glass-card:hover {
-      border-color: rgba(168, 85, 247, 0.45);
-      box-shadow: 0 16px 36px -10px rgba(147, 51, 234, 0.35), 0 0 20px -3px rgba(236, 72, 153, 0.2);
-      transform: translateY(-4px);
+
+    /* Only apply lift transforms on true pointer/hover devices (prevents touch scroll jumpiness) */
+    @media (hover: hover) and (pointer: fine) {
+      .glass-card:hover {
+        border-color: rgba(168, 85, 247, 0.45);
+        box-shadow: 0 16px 36px -10px rgba(147, 51, 234, 0.35), 0 0 20px -3px rgba(236, 72, 153, 0.2);
+        transform: translateY(-4px);
+      }
+      .btn-gold:hover {
+        box-shadow: 0 6px 26px rgba(245, 158, 11, 0.5);
+        transform: translateY(-1px);
+        filter: brightness(1.1);
+      }
+      .btn-purple:hover {
+        box-shadow: 0 6px 30px rgba(147, 51, 234, 0.55);
+        transform: translateY(-1px);
+        filter: brightness(1.08);
+      }
     }
 
     /* Custom Scrollbar */
@@ -200,26 +244,16 @@
       background: linear-gradient(135deg, #D97706, #F59E0B, #B45309);
       color: #0B0B0C;
       font-weight: 700;
-      transition: all 0.3s ease;
+      transition: box-shadow 0.25s ease, transform 0.25s ease, filter 0.25s ease;
       box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
-    }
-    .btn-gold:hover {
-      box-shadow: 0 6px 26px rgba(245, 158, 11, 0.5);
-      transform: translateY(-1px);
-      filter: brightness(1.1);
     }
 
     .btn-purple {
       background: linear-gradient(135deg, #9333EA, #7E22CE, #C026D3);
       color: #FFFFFF;
       font-weight: 600;
-      transition: all 0.3s ease;
+      transition: box-shadow 0.25s ease, transform 0.25s ease, filter 0.25s ease;
       box-shadow: 0 4px 22px rgba(147, 51, 234, 0.35);
-    }
-    .btn-purple:hover {
-      box-shadow: 0 6px 30px rgba(147, 51, 234, 0.55);
-      transform: translateY(-1px);
-      filter: brightness(1.08);
     }
 
     /* Frame Styles for Visualizer */
@@ -251,6 +285,91 @@
       border-image: linear-gradient(135deg, #F3E5AB 0%, #D4AF37 40%, #AA771C 70%, #F3E5AB 100%) 20;
     }
 
+    /* Mobile Optimizations: Keep luxury dark aesthetic, eliminate scroll jitter & frame overflow */
+    @media (max-width: 767px) {
+      /* Replace heavy multi-layer CSS blur filters with smooth radial gradients + static orbs for 60fps scrolling */
+      .ambient-orb-1,
+      .ambient-orb-2,
+      .ambient-orb-3 {
+        filter: none;
+        animation: none !important;
+        will-change: auto;
+        opacity: 0.7;
+      }
+      .ambient-orb-1 {
+        background: radial-gradient(circle, rgba(168, 85, 247, 0.22) 0%, rgba(147, 51, 234, 0.05) 45%, transparent 72%);
+      }
+      .ambient-orb-2 {
+        background: radial-gradient(circle, rgba(236, 72, 153, 0.18) 0%, rgba(217, 70, 239, 0.04) 45%, transparent 72%);
+      }
+      .ambient-orb-3 {
+        background: radial-gradient(circle, rgba(234, 179, 8, 0.14) 0%, transparent 68%);
+      }
+
+      /* Eliminate stacked backdrop-filter repaints during scroll on Android/iOS */
+      .glass-panel {
+        background: rgba(18, 18, 21, 0.92);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      .glass-card {
+        background: rgba(24, 23, 31, 0.9);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+      }
+      /* Lighten per-card/badge blur filters inside scrolling content only (keeps sticky header & modals sleek) */
+      main .backdrop-blur-md,
+      main .backdrop-blur-xl,
+      main .backdrop-blur-2xl {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+
+      /* Prevent oversized virtual wall frames from overflowing narrow phones */
+      .frame-matte-black {
+        padding: 10px;
+        border-width: 7px;
+      }
+      .frame-natural-oak {
+        padding: 9px;
+        border-width: 9px;
+      }
+      .frame-gilded-gold {
+        padding: 10px;
+        border-width: 10px;
+        border-image-width: 10px;
+      }
+
+      /* Prevent iOS Safari auto-zoom jitter on focused inputs */
+      input[type="text"],
+      input[type="email"],
+      input[type="password"],
+      input[type="tel"],
+      input[type="number"],
+      select,
+      textarea {
+        font-size: 16px;
+      }
+
+      /* Smooth native momentum scroll inside modals/drawers */
+      .overflow-y-auto,
+      .overflow-x-auto {
+        -webkit-overflow-scrolling: touch;
+      }
+    }
+
+    /* Respect user accessibility preference for reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto !important;
+      }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
     /* Collapsible Sidebar Animations */
     @keyframes slideInLeft {
       from { transform: translateX(-100%); opacity: 0; }
@@ -270,10 +389,12 @@
 </head>
 <body class="mesh-glow-bg min-h-screen text-zinc-100 antialiased selection:bg-purple-600 selection:text-white">
 
-  <!-- Ambient light blobs -->
-  <div class="ambient-orb-1 top-10 left-10 animate-glow-pulse"></div>
-  <div class="ambient-orb-2 top-96 right-10 animate-glow-pulse" style="animation-delay: 2.5s;"></div>
-  <div class="ambient-orb-3 bottom-40 left-1/3 animate-glow-pulse" style="animation-delay: 4.5s;"></div>
+  <!-- Ambient light blobs (fixed & clipped so they never cause horizontal overflow or scroll jitter) -->
+  <div class="ambient-orbs-layer" aria-hidden="true">
+    <div class="ambient-orb-1 top-10 -left-10 sm:left-10 animate-glow-pulse"></div>
+    <div class="ambient-orb-2 top-80 -right-12 sm:right-10 animate-glow-pulse" style="animation-delay: 2.5s;"></div>
+    <div class="ambient-orb-3 bottom-24 left-1/4 sm:left-1/3 animate-glow-pulse" style="animation-delay: 4.5s;"></div>
+  </div>
 
   <div id="root"></div>
 
@@ -1199,7 +1320,7 @@ useEffect(() => {
       }, [artworks, selectedCategory, searchQuery, sortBy, onlyAvailable]);
 
       return (
-        <div className="relative min-h-screen flex flex-col font-sans">
+        <div className="relative min-h-screen flex flex-col font-sans overflow-x-clip">
           
           {/* ULTRA-MINIMALIST FIXED TOP BAR */}
           <header className="sticky top-0 z-40 bg-[#0B0B0C]/85 backdrop-blur-md border-b border-white/[0.06] transition-all duration-300">
@@ -1525,45 +1646,45 @@ useEffect(() => {
                   <div className="lg:col-span-7 space-y-6 text-left">
                     
                     {/* Artistic Technology Eyebrow */}
-                    <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/25 text-purple-300 text-xs font-mono tracking-wider">
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                      <span>ORIGINAL OIL PAINTINGS & ARCHIVAL GICLÉE PRINTS</span>
+                    <div className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/25 text-purple-300 text-[10px] sm:text-xs font-mono tracking-wider max-w-full">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                      <span className="leading-snug">ORIGINAL OIL PAINTINGS & ARCHIVAL GICLÉE PRINTS</span>
                     </div>
 
                     {/* Grand Title */}
-                    <h1 className="text-4xl sm:text-6xl lg:text-7xl font-cinzel font-bold text-white tracking-tight leading-[1.08]">
+                    <h1 className="text-3xl sm:text-6xl lg:text-7xl font-cinzel font-bold text-white tracking-tight leading-[1.1] break-words">
                       Where Fine Art <br/>
                       <span className="text-purple-gradient italic font-cormorant font-normal">Meets</span> <br/>
                       <span className="text-gold-gradient">Technological Precision.</span>
                     </h1>
 
                     {/* Subheading */}
-                    <p className="text-zinc-300 text-base sm:text-lg max-w-2xl font-light leading-relaxed">
+                    <p className="text-zinc-300 text-sm sm:text-lg max-w-2xl font-light leading-relaxed">
                       Immerse yourself in handcrafted oil glazes, sacred devotional iconography, and textured impasto works by <strong className="text-white font-medium">Shreya Kadam</strong> — an artist bridging the visceral soul of the painter's palette with the architectural elegance of engineering.
                     </p>
 
                     {/* Primary CTAs */}
-                    <div className="pt-2 flex flex-wrap gap-4 items-center">
+                    <div className="pt-2 flex flex-wrap gap-3 sm:gap-4 items-center">
                       <a 
                         href="#gallery" 
-                        className="btn-purple px-7 py-3.5 rounded-full flex items-center gap-2 text-sm font-semibold tracking-wide"
+                        className="btn-purple w-full sm:w-auto justify-center px-6 sm:px-7 py-3.5 rounded-full flex items-center gap-2 text-sm font-semibold tracking-wide"
                       >
-                        <Icon name="palette" className="w-4 h-4" />
+                        <Icon name="palette" className="w-4 h-4 shrink-0" />
                         <span>Explore Gallery & Store</span>
-                        <Icon name="arrow-right" className="w-4 h-4" />
+                        <Icon name="arrow-right" className="w-4 h-4 shrink-0" />
                       </a>
 
                       <a 
                         href="#commission" 
-                        className="btn-gold px-7 py-3.5 rounded-full flex items-center gap-2 text-sm font-semibold tracking-wide"
+                        className="btn-gold w-full sm:w-auto justify-center px-6 sm:px-7 py-3.5 rounded-full flex items-center gap-2 text-sm font-semibold tracking-wide"
                       >
-                        <Icon name="sparkles" className="w-4 h-4 text-obsidian" />
+                        <Icon name="sparkles" className="w-4 h-4 text-obsidian shrink-0" />
                         <span>Request Custom Commission</span>
                       </a>
 
                       <a 
                         href="#about" 
-                        className="px-5 py-3.5 rounded-full text-zinc-300 hover:text-white border border-zinc-700/80 hover:border-purple-500 bg-obsidian-surface/60 transition-all text-sm font-medium"
+                        className="w-full sm:w-auto text-center px-5 py-3.5 rounded-full text-zinc-300 hover:text-white border border-zinc-700/80 hover:border-purple-500 bg-obsidian-surface/60 transition-all text-sm font-medium"
                       >
                         Meet Shreya Kadam
                       </a>
@@ -1629,13 +1750,13 @@ useEffect(() => {
                           </div>
 
                           {/* Quick Loupe Trigger */}
-                          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-auto">
-                            <span className="text-[11px] font-mono text-zinc-200 bg-black/80 backdrop-blur-md px-3 py-1 rounded-md border border-white/10">
+                          <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-1.5 pointer-events-auto">
+                            <span className="text-[10px] sm:text-[11px] font-mono text-zinc-200 bg-black/80 backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-md border border-white/10">
                               Oil Glazes & Gold Leaf · 18×24 in
                             </span>
                             <button
                               onClick={() => setSelectedArtworkDetail(heroArtwork)}
-                              className="text-[11px] font-mono text-amber-300 bg-black/80 hover:bg-amber-500 hover:text-black backdrop-blur-md px-3 py-1 rounded-md border border-amber-500/40 transition-colors flex items-center gap-1"
+                              className="text-[10px] sm:text-[11px] font-mono text-amber-300 bg-black/80 hover:bg-amber-500 hover:text-black backdrop-blur-md px-2.5 sm:px-3 py-1 rounded-md border border-amber-500/40 transition-colors flex items-center gap-1"
                             >
                               <Icon name="maximize" className="w-3 h-3" />
                               <span>View Pricing</span>
@@ -1646,9 +1767,9 @@ useEffect(() => {
 
                         {/* Card Info & Dual Pricing Preview */}
                         <div className="mt-4 space-y-3">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h3 className="font-cinzel text-xl font-bold text-white group-hover:text-amber-300 transition-colors">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="font-cinzel text-lg sm:text-xl font-bold text-white group-hover:text-amber-300 transition-colors">
                                 Srimant Dagdusheth Halwai Ganpati
                               </h3>
                               <p className="text-xs text-zinc-400 font-sans mt-0.5">
@@ -1657,7 +1778,7 @@ useEffect(() => {
                             </div>
                             <button 
                               onClick={() => toggleWishlist(1)}
-                              className="p-2 text-zinc-400 hover:text-pink-500 transition-colors"
+                              className="p-2 text-zinc-400 hover:text-pink-500 transition-colors shrink-0"
                               title="Add to Wishlist"
                             >
                               <Icon name={wishlist.includes(1) ? "heart-filled" : "heart"} className={`w-5 h-5 ${wishlist.includes(1) ? 'text-pink-500' : ''}`} />
@@ -1665,19 +1786,19 @@ useEffect(() => {
                           </div>
 
                           {/* Dual pricing display */}
-                          <div className="p-3 rounded-xl bg-obsidian border border-zinc-800 flex items-center justify-between">
+                          <div className="p-3 rounded-xl bg-obsidian border border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                             <div>
                               <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Original (1-of-1)</div>
-                              <div className="font-mono text-lg font-bold text-amber-300">₹16,500</div>
+                              <div className="font-mono text-base sm:text-lg font-bold text-amber-300">₹16,500</div>
                             </div>
-                            <div className="h-8 w-px bg-zinc-800"></div>
+                            <div className="h-8 w-px bg-zinc-800 hidden min-[370px]:block"></div>
                             <div>
                               <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Giclée Print (A3)</div>
-                              <div className="font-mono text-lg font-bold text-purple-300">₹1,699</div>
+                              <div className="font-mono text-base sm:text-lg font-bold text-purple-300">₹1,699</div>
                             </div>
                             <button
                               onClick={() => handlePlaceOrder(heroArtwork, "original", "A3", "Unframed", heroArtwork.originalPrice || 14999)}
-                              className="btn-gold px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-amber-950/40"
+                              className="btn-gold w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-md shadow-amber-950/40"
                               title="Place Direct Order via WhatsApp"
                             >
                               <Icon name="sparkles" className="w-3.5 h-3.5 text-obsidian" />
@@ -1840,7 +1961,7 @@ useEffect(() => {
             {/* ROOM WALL VISUALIZER INLINE PROMO BANNER */}
             <section className="py-16 bg-gradient-to-r from-obsidian via-purple-950/20 to-obsidian border-y border-white/10">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="glass-panel rounded-3xl p-8 sm:p-12 relative overflow-hidden border border-purple-500/25">
+                <div className="glass-panel rounded-3xl p-5 sm:p-12 relative overflow-hidden border border-purple-500/25">
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     
                     <div className="lg:col-span-8 space-y-4">
@@ -1884,13 +2005,13 @@ useEffect(() => {
 
 
             {/* BESPOKE ART COMMISSION CONCIERGE (WHATSAPP ONLY) */}
-            <section id="commission" className="py-24 border-t border-white/10 bg-obsidian-surface/40 relative overflow-hidden">
+            <section id="commission" className="py-16 sm:py-24 border-t border-white/10 bg-obsidian-surface/40 relative overflow-hidden">
               {/* Subtle ambient aura glows */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 sm:w-[38rem] h-96 sm:h-[38rem] bg-gradient-to-tr from-purple-900/20 via-amber-600/15 to-emerald-600/15 rounded-full blur-3xl pointer-events-none"></div>
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 max-w-full sm:w-[38rem] h-64 sm:h-[38rem] bg-gradient-to-tr from-purple-900/20 via-amber-600/15 to-emerald-600/15 rounded-full blur-2xl sm:blur-3xl pointer-events-none"></div>
 
               <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                 {/* Luxury Obsidian Glass Card */}
-                <div className="relative rounded-3xl bg-gradient-to-b from-[#141418]/95 to-[#0B0B0C]/95 backdrop-blur-2xl border border-amber-400/30 p-8 sm:p-12 shadow-2xl shadow-black/80 text-center">
+                <div className="relative rounded-3xl bg-gradient-to-b from-[#141418]/95 to-[#0B0B0C]/95 backdrop-blur-2xl border border-amber-400/30 p-5 sm:p-12 shadow-2xl shadow-black/80 text-center overflow-hidden">
                   
                   {/* Glowing corner accent */}
                   <div className="absolute top-0 right-0 -mt-2 -mr-2 w-24 h-24 bg-gradient-to-bl from-amber-400/20 to-transparent rounded-tr-3xl pointer-events-none"></div>
@@ -1928,7 +2049,7 @@ useEffect(() => {
                   </div>
 
                   {/* Direct Contact Card Block */}
-                  <div className="p-6 rounded-2xl bg-obsidian/90 border border-amber-400/25 max-w-lg mx-auto mb-8 shadow-inner">
+                  <div className="p-4 sm:p-6 rounded-2xl bg-obsidian/90 border border-amber-400/25 max-w-lg mx-auto mb-8 shadow-inner">
                     <div className="flex items-center justify-between flex-wrap gap-4">
                       
                       {/* WhatsApp Artist Status */}
@@ -1961,7 +2082,7 @@ useEffect(() => {
                   {/* Primary One-Click WhatsApp CTA */}
                   <button
                     onClick={() => window.open('https://wa.me/918862070406?text=Hello%20Shreya!%20I%20visited%20ArtByShreya%20and%20would%20love%20to%20discuss%20a%20custom%20commission%20artwork.', '_blank')}
-                    className="inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-emerald-950/50 hover:shadow-emerald-900/70 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 group cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 sm:px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-emerald-950/50 hover:shadow-emerald-900/70 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 group cursor-pointer"
                   >
                     <svg className="w-5 h-5 text-white flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
@@ -1985,10 +2106,10 @@ useEffect(() => {
 
             {/* REFINED "ABOUT SHREYA KADAM" SECTION */}
             {/* Explicit academic mention (pursuing B.Tech), no separate computer engineer box, warm statement & direct links */}
-            <section id="about" className="py-24 relative overflow-hidden">
+            <section id="about" className="py-16 sm:py-24 relative overflow-hidden">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                   
                   {/* Left Column: Portrait & Studio Aura */}
                   <div className="lg:col-span-5 flex justify-center">
@@ -2178,7 +2299,7 @@ useEffect(() => {
                   <p className="text-xs text-zinc-400 leading-relaxed font-light">
                     Gallery-grade original paintings, devotional masterpieces, and fine art archival prints by Shreya Kadam. Handcrafted in Pune, India.
                   </p>
-                  <div className="flex items-center gap-3 text-xs font-mono text-zinc-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-zinc-400">
                     <span>✦ Archival Cotton</span>
                     <span>✦ Signed COA</span>
                     <span>✦ Insured Air</span>
@@ -2232,22 +2353,22 @@ useEffect(() => {
                       href="https://github.com/kadamshreya2007-commits" 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-purple-500 text-xs font-mono text-zinc-200 hover:text-white transition-colors w-full"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-purple-500 text-xs font-mono text-zinc-200 hover:text-white transition-colors w-full min-w-0"
                     >
-                      <Icon name="github" className="w-4 h-4 text-purple-400" />
-                      <span>github/kadamshreya2007-commits</span>
-                      <Icon name="external-link" className="w-3 h-3 text-zinc-500 ml-auto" />
+                      <Icon name="github" className="w-4 h-4 text-purple-400 shrink-0" />
+                      <span className="truncate">github/kadamshreya2007-commits</span>
+                      <Icon name="external-link" className="w-3 h-3 text-zinc-500 ml-auto shrink-0" />
                     </a>
 
                     <a 
                       href="https://www.linkedin.com/in/shreya-kadam-a1310a3a2/" 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-[#0A66C2] text-xs font-mono text-zinc-200 hover:text-[#0A66C2] transition-colors w-full"
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-[#0A66C2] text-xs font-mono text-zinc-200 hover:text-[#0A66C2] transition-colors w-full min-w-0"
                     >
-                      <Icon name="linkedin" className="w-4 h-4 text-[#0A66C2]" />
-                      <span>linkedin.com/in/shreya-kadam</span>
-                      <Icon name="external-link" className="w-3 h-3 text-zinc-500 ml-auto" />
+                      <Icon name="linkedin" className="w-4 h-4 text-[#0A66C2] shrink-0" />
+                      <span className="truncate">linkedin.com/in/shreya-kadam</span>
+                      <Icon name="external-link" className="w-3 h-3 text-zinc-500 ml-auto shrink-0" />
                     </a>
                   </div>
 
@@ -2259,11 +2380,11 @@ useEffect(() => {
               </div>
 
               {/* Bottom Copyright */}
-              <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 font-mono">
+              <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left text-xs text-zinc-500 font-mono">
                 <div>
                   © {new Date().getFullYear()} ArtByShreya · Shreya Kadam. All Rights Reserved.
                 </div>
-                <div className="mt-2 sm:mt-0 flex items-center gap-4">
+                <div className="flex flex-wrap items-center justify-center sm:justify-end gap-x-4 gap-y-1">
                   <span>Where Fine Art Meets Technological Precision</span>
                   <span>Made with 🎨 & 💻</span>
                 </div>
@@ -2388,7 +2509,7 @@ useEffect(() => {
 
 
           {/* TOAST NOTIFICATION STACK */}
-          <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+          <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-sm z-50 flex flex-col gap-2 pointer-events-none">
             {toasts.map(toast => (
               <div 
                 key={toast.id}
@@ -2596,8 +2717,8 @@ useEffect(() => {
               )}
 
               {/* Price & Order CTA Button */}
-              <div className="flex items-center justify-between pt-1">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                <div className="min-w-0">
                   <div className="text-[10px] font-mono uppercase text-zinc-500">
                     {formatType === "original" ? "Original Canvas" : `Fine Art Print (${selectedPrintSize})`}
                   </div>
@@ -2609,24 +2730,24 @@ useEffect(() => {
                 {availability === "unavailable" ? (
                   <button
                     disabled
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-900 text-zinc-500 border border-zinc-800 cursor-not-allowed flex items-center gap-1.5"
+                    className="px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-900 text-zinc-500 border border-zinc-800 cursor-not-allowed flex items-center gap-1.5"
                   >
                     <span>Currently Unavailable</span>
                   </button>
                 ) : availability === "prints_only" ? (
                   <button
                     onClick={() => onPlaceOrder(artwork, "print", selectedPrintSize, "Unframed", artwork.printPrices[selectedPrintSize])}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-gradient-to-r from-purple-600/35 to-amber-500/30 hover:from-purple-600/50 hover:to-amber-500/50 text-purple-200 hover:text-white border border-purple-500/40 shadow-md shadow-purple-950/40 hover:scale-102 cursor-pointer transition-all"
+                    className="px-3.5 sm:px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-gradient-to-r from-purple-600/35 to-amber-500/30 hover:from-purple-600/50 hover:to-amber-500/50 text-purple-200 hover:text-white border border-purple-500/40 shadow-md shadow-purple-950/40 cursor-pointer transition-all"
                   >
-                    <Icon name="sparkles" className="w-3.5 h-3.5 text-purple-300" />
+                    <Icon name="sparkles" className="w-3.5 h-3.5 text-purple-300 shrink-0" />
                     <span>Order Print via WhatsApp</span>
                   </button>
                 ) : (
                   <button
                     onClick={() => onPlaceOrder(artwork, formatType, selectedPrintSize, "Unframed", currentPrice)}
-                    className="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-gradient-to-r from-amber-500/25 to-purple-600/30 hover:from-amber-500/40 hover:to-purple-600/50 text-amber-200 hover:text-white border border-amber-500/40 shadow-md shadow-amber-950/40 hover:scale-102 cursor-pointer transition-all"
+                    className="px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-500/25 to-purple-600/30 hover:from-amber-500/40 hover:to-purple-600/50 text-amber-200 hover:text-white border border-amber-500/40 shadow-md shadow-amber-950/40 cursor-pointer transition-all"
                   >
-                    <Icon name="sparkles" className="w-3.5 h-3.5 text-amber-400" />
+                    <Icon name="sparkles" className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>Place Order</span>
                   </button>
                 )}
@@ -2679,7 +2800,7 @@ useEffect(() => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/85 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-3xl max-w-5xl w-full p-6 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto">
+          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-3xl max-w-5xl w-full p-4 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden">
             
             <button 
               onClick={onClose}
@@ -3085,7 +3206,7 @@ useEffect(() => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/90 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-amber-500/40 rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto">
+          <div className="relative bg-obsidian-surface border border-amber-500/40 rounded-3xl max-w-2xl w-full p-4 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden">
             <button onClick={onClose} className="absolute top-4 right-4 text-zinc-400 hover:text-white">
               <Icon name="close" className="w-5 h-5" />
             </button>
@@ -3248,7 +3369,7 @@ useEffect(() => {
               {/* 3-State Availability Selector */}
               <div className="p-4 rounded-xl bg-obsidian border border-zinc-800 space-y-2">
                 <div className="text-xs font-mono text-amber-300 font-bold">Artwork Availability Status:</div>
-                <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-xs">
                   <button
                     type="button"
                     onClick={() => setAvailability("available")}
@@ -3386,78 +3507,78 @@ useEffect(() => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/90 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-purple-500/40 rounded-3xl max-w-6xl w-full p-6 shadow-2xl z-10 max-h-[94vh] overflow-y-auto">
+          <div className="relative bg-obsidian-surface border border-purple-500/40 rounded-3xl max-w-6xl w-full p-4 sm:p-6 shadow-2xl z-10 max-h-[94vh] overflow-y-auto overflow-x-hidden">
             
             {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-purple-600/20 text-purple-300">
+            <div className="flex items-start sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 rounded-xl bg-purple-600/20 text-purple-300 shrink-0">
                   <Icon name="eye" className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="font-cinzel text-xl font-bold text-white">Interactive Room Wall Visualizer</h3>
-                  <p className="text-xs text-zinc-400 font-mono">Simulate framing, wall palettes, and scale above furniture</p>
+                <div className="min-w-0">
+                  <h3 className="font-cinzel text-lg sm:text-xl font-bold text-white leading-snug">Interactive Room Wall Visualizer</h3>
+                  <p className="text-[11px] sm:text-xs text-zinc-400 font-mono">Simulate framing, wall palettes, and scale above furniture</p>
                 </div>
               </div>
               <button 
                 onClick={onClose}
-                className="p-2 rounded-full bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-700"
+                className="p-2 rounded-full bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-700 shrink-0"
               >
                 <Icon name="close" className="w-5 h-5" />
               </button>
             </div>
 
             {/* Main Interactive Stage */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 my-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 my-4 sm:my-6 items-start">
               
               {/* Virtual Wall Canvas */}
-              <div className="lg:col-span-8 flex flex-col items-center">
+              <div className="lg:col-span-8 flex flex-col items-center min-w-0">
                 
                 <div 
-                  className={`w-full aspect-[16/10] sm:aspect-[16/9] rounded-2xl relative overflow-hidden transition-colors duration-500 flex flex-col justify-between items-center p-6 border border-white/10 shadow-2xl ${wallBgClasses[wallColor]}`}
+                  className={`w-full aspect-[4/3] sm:aspect-[16/9] rounded-2xl relative overflow-hidden transition-colors duration-500 flex flex-col justify-between items-center p-3 sm:p-6 border border-white/10 shadow-2xl ${wallBgClasses[wallColor]}`}
                 >
                   
                   {/* Overhead Directional Gallery Spotlight */}
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-100/25 via-amber-200/5 to-transparent blur-2xl pointer-events-none"></div>
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-56 sm:w-80 h-28 sm:h-40 bg-gradient-to-b from-amber-100/25 via-amber-200/5 to-transparent blur-2xl pointer-events-none"></div>
 
                   {/* Ceiling Line */}
-                  <div className="w-full flex justify-between items-center text-[10px] font-mono text-zinc-500 opacity-60">
+                  <div className="w-full flex flex-wrap justify-between items-center gap-1 text-[9px] sm:text-[10px] font-mono text-zinc-500 opacity-70">
                     <span>Virtual Gallery Wall · 10 ft Height</span>
-                    <span>Directional Museum Spotlight (3000K Warm)</span>
+                    <span className="hidden sm:inline">Directional Museum Spotlight (3000K Warm)</span>
                   </div>
 
                   {/* The Framed Painting Hanging on the Wall */}
                   <div 
-                    className="relative my-auto transition-transform duration-300"
+                    className="relative my-auto transition-transform duration-300 max-w-full"
                     style={{ transform: `scale(${scale / 100})` }}
                   >
                     <div className={`transition-all duration-300 ${frameClasses[frameChoice]}`}>
                       <img 
                         src={artwork.image} 
                         alt={artwork.title}
-                        className="w-44 sm:w-60 md:w-72 aspect-[4/5] object-cover block"
+                        className="w-28 sm:w-56 md:w-72 aspect-[4/5] object-cover block"
                       />
                     </div>
                   </div>
 
                   {/* Contemporary Credenza Furniture Mockup */}
                   <div className="w-full max-w-lg mt-auto flex flex-col items-center relative z-10 pointer-events-none">
-                    <div className="w-full flex justify-between px-16 items-end pb-1 opacity-75">
-                      <div className="w-6 h-12 bg-amber-900/60 rounded-full border border-amber-600/30"></div>
-                      <div className="w-8 h-8 bg-zinc-700/60 rounded-lg border border-zinc-500/30"></div>
+                    <div className="w-full flex justify-between px-6 sm:px-16 items-end pb-1 opacity-75">
+                      <div className="w-5 h-9 sm:w-6 sm:h-12 bg-amber-900/60 rounded-full border border-amber-600/30"></div>
+                      <div className="w-6 h-6 sm:w-8 sm:h-8 bg-zinc-700/60 rounded-lg border border-zinc-500/30"></div>
                     </div>
-                    <div className="w-full h-7 bg-gradient-to-r from-zinc-800 via-zinc-900 to-zinc-800 rounded-t-md border-t border-zinc-600 shadow-2xl flex items-center justify-center">
-                      <div className="w-24 h-0.5 bg-zinc-700"></div>
+                    <div className="w-full h-5 sm:h-7 bg-gradient-to-r from-zinc-800 via-zinc-900 to-zinc-800 rounded-t-md border-t border-zinc-600 shadow-2xl flex items-center justify-center">
+                      <div className="w-20 sm:w-24 h-0.5 bg-zinc-700"></div>
                     </div>
                   </div>
 
                 </div>
 
                 {/* Visualizer Controls Under Wall */}
-                <div className="w-full mt-4 glass-panel p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
+                <div className="w-full mt-4 glass-panel p-3 sm:p-4 rounded-xl flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                   
                   {/* Wall Palette Switcher */}
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-mono text-zinc-400">Wall Color:</span>
                     <div className="flex items-center gap-1.5">
                       {[
@@ -3481,14 +3602,14 @@ useEffect(() => {
                   </div>
 
                   {/* Frame Style Switcher */}
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-mono text-zinc-400">Frame:</span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {["Unframed", "Matte Black", "Natural Oak", "Gilded Gold"].map(f => (
                         <button
                           key={f}
                           onClick={() => setFrameChoice(f)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-mono ${
+                          className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-mono ${
                             frameChoice === f 
                               ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 font-bold' 
                               : 'bg-zinc-800 text-zinc-400 hover:text-white'
@@ -3683,7 +3804,7 @@ useEffect(() => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/80 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl z-10">
+          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-2xl max-w-md w-full p-5 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden">
             
             <button onClick={onClose} className="absolute top-4 right-4 text-zinc-400 hover:text-white">
               <Icon name="close" className="w-5 h-5" />
@@ -3883,7 +4004,7 @@ Please let me know about availability, payment options, and delivery timeline. I
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/85 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-amber-400/40 rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto custom-scrollbar">
+          <div className="relative bg-obsidian-surface border border-amber-400/40 rounded-3xl max-w-xl w-full p-4 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden custom-scrollbar">
             
             <button 
               onClick={onClose}
@@ -4065,7 +4186,7 @@ Please let me know about availability, payment options, and delivery timeline. I
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/85 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl z-10">
+          <div className="relative bg-obsidian-surface border border-purple-500/30 rounded-2xl max-w-2xl w-full p-4 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden">
             <button onClick={onClose} className="absolute top-4 right-4 text-zinc-400 hover:text-white">
               <Icon name="close" className="w-5 h-5" />
             </button>
@@ -4251,10 +4372,10 @@ Please let me know about availability, payment options, and delivery timeline. I
       };
 
       return (
-        <section id="feedback" className="py-24 border-t border-white/10 relative overflow-hidden bg-gradient-to-b from-[#0B0B0C] via-[#14121A] to-[#0B0B0C]">
-          {/* Ambient background glows */}
-          <div className="absolute top-1/4 -left-32 w-96 h-96 rounded-full bg-purple-600/10 blur-3xl pointer-events-none"></div>
-          <div className="absolute bottom-1/4 -right-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl pointer-events-none"></div>
+        <section id="feedback" className="py-16 sm:py-24 border-t border-white/10 relative overflow-hidden bg-gradient-to-b from-[#0B0B0C] via-[#14121A] to-[#0B0B0C]">
+          {/* Ambient background glows (desktop only to prevent mobile scroll repaint jitter) */}
+          <div className="hidden md:block absolute top-1/4 -left-32 w-96 h-96 rounded-full bg-purple-600/10 blur-3xl pointer-events-none"></div>
+          <div className="hidden md:block absolute bottom-1/4 -right-32 w-96 h-96 rounded-full bg-amber-500/10 blur-3xl pointer-events-none"></div>
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
             
@@ -4347,7 +4468,7 @@ Please let me know about availability, payment options, and delivery timeline. I
             </div>
 
             {/* 2. Interactive "Leave Your Feedback" Submission Form Card */}
-            <div className="max-w-2xl mx-auto bg-[#121215]/90 backdrop-blur-2xl border border-amber-500/30 rounded-3xl p-6 sm:p-10 shadow-2xl relative overflow-hidden">
+            <div className="max-w-2xl mx-auto bg-[#121215]/90 backdrop-blur-2xl border border-amber-500/30 rounded-3xl p-5 sm:p-10 shadow-2xl relative overflow-hidden">
               <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/10">
                 <div className="w-11 h-11 rounded-2xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-center text-amber-400 flex-shrink-0">
                   <Icon name="sparkles" className="w-5 h-5" />
@@ -4634,7 +4755,7 @@ Please let me know about availability, payment options, and delivery timeline. I
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn">
           <div onClick={onClose} className="fixed inset-0 bg-black/90 backdrop-blur-md"></div>
 
-          <div className="relative bg-obsidian-surface border border-purple-500/40 rounded-3xl max-w-4xl w-full p-6 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto">
+          <div className="relative bg-obsidian-surface border border-purple-500/40 rounded-3xl max-w-4xl w-full p-4 sm:p-8 shadow-2xl z-10 max-h-[92vh] overflow-y-auto overflow-x-hidden">
             <button onClick={onClose} className="absolute top-4 right-4 text-zinc-400 hover:text-white">
               <Icon name="close" className="w-5 h-5" />
             </button>
@@ -4724,7 +4845,7 @@ Please let me know about availability, payment options, and delivery timeline. I
                   </div>
 
                   {/* Navigation Tabs */}
-                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-obsidian border border-zinc-800 text-xs font-mono">
+                  <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-obsidian border border-zinc-800 text-xs font-mono w-full sm:w-auto">
                     <button
                       onClick={() => setActiveTab("catalog")}
                       className={`px-3 py-1.5 rounded-lg ${activeTab === "catalog" ? 'bg-purple-600 text-white font-bold' : 'text-zinc-400 hover:text-white'}`}
@@ -4826,9 +4947,9 @@ Please let me know about availability, payment options, and delivery timeline. I
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 self-end md:self-center">
+                            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">
                               {/* 3-State Availability Pill Selector */}
-                              <div className="flex items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl font-mono text-[11px]">
+                              <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-950 border border-zinc-800 rounded-xl font-mono text-[11px]">
                                 <button
                                   type="button"
                                   onClick={() => onUpdateAvailability(art.id, "available")}
@@ -5050,7 +5171,7 @@ Please let me know about availability, payment options, and delivery timeline. I
                     {/* 3-State Availability Selector for New Artwork */}
                     <div className="p-4 rounded-xl bg-obsidian border border-zinc-800 space-y-2">
                       <label className="text-xs font-mono text-amber-300 font-bold block">Availability Status:</label>
-                      <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-xs">
                         <button
                           type="button"
                           onClick={() => setNewAvailability("available")}
