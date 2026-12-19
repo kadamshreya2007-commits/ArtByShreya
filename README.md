@@ -71,30 +71,7 @@ When clicking any artwork, visitors are presented with two distinct, clear optio
 
 ---
 
-## 👩‍🎨 Refined "About Shreya Kadam" Section
-- **Academic Focus:** Explicitly notes that **Shreya Kadam is currently pursuing her B.Tech degree**, balancing rigorous engineering studies with her lifelong dedication to fine art.
-- **Personal Artist Statement:**
-  > *"To me, painting is a sacred language that speaks where words falter. While my academic studies in engineering teach me logical precision, system architecture, and analytical discipline, my canvas gives me the freedom to slow down, listen to quiet thoughts, and translate raw human emotion into color and texture.*  
-  > *Whether it is building translucent layers of oil glazes over linen, sculpting bold palette-knife textures with acrylics, or honoring traditional devotional iconography with 24K gold foil, each brushstroke is an unhurried meditation. I believe engineering and art are not opposing worlds — they are two kindred ways of understanding and enriching the universe around us."*
-- **Direct Portfolio & Social Links:**
-  - **GitHub Profile:** [https://github.com/kadamshreya2007-commits](https://github.com/kadamshreya2007-commits)
-  - **LinkedIn Profile:** [https://www.linkedin.com/in/shreya-kadam-a1310a3a2/](https://www.linkedin.com/in/shreya-kadam-a1310a3a2/)
 
----
-
-## 🚀 How to Run the Application
-
-### Option 1: Direct File Launch (Zero Setup)
-Double-click `index.html` or `artbyshreya.html` to open directly in Google Chrome, Microsoft Edge, Brave, or Firefox.
-
-### Option 2: Run via Node.js Local Server
-```powershell
-npm start
-# or: node server.js
-```
-Then visit: `http://localhost:3000`
-
----
 
 ## 📂 Project Structure
 ```
