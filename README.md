@@ -12,7 +12,7 @@
 
 ---
 
-## ⚡ Ultra-Minimalist Top Bar & Collapsible Sidebar (Tremble-Inspired)
+## ⚡ Ultra-Minimalist Top Bar & Collapsible Sidebar
 - **Zero Viewport Clutter:**
   - Removed top promotional announcement banners and studio admin status ribbons so the top of the viewport remains pristine and gallery-focused.
 - **Ultra-Minimalist Fixed Top Bar:**
@@ -47,20 +47,7 @@ The page flows logically from grand fine art discovery to bespoke service and fi
 
 
 
----
-
-## 🔐 Admin Security & Full Inventory Control (CRUD)
-- **Passcode Protection (`shreya123`):**
-  - Access to Admin capabilities is strictly restricted behind a secure authentication dialog.
-  - Public visitors see a clean, gallery-grade storefront with **NO** edit buttons, delete buttons, or administrative forms.
-- **Full Real-Time Inventory Management:**
-  - **Modify/Edit:** Once authenticated, Admin can click "Edit" on any painting card or in the Studio Dashboard to modify Title, Category, Dimensions, Medium, Story, Original Price, and Print Prices (A3, A2, A1) in real time.
-  - **Delete:** Remove any artwork entry with a safe confirmation prompt (*"Are you sure you want to permanently delete '[Title]' from the gallery catalog?"*).
-  - **Add New Painting:** Post new artwork with image presets or custom URL directly to the live gallery state.
-  - **Orders & Commission Management:** Real-time dispatch status updates (`Order Confirmed`, `Framing & Packing`, `Signed by Shreya`, `Shipped`, `Delivered`).
-
----
-
+--
 ## 🏷️ Category Taxonomy (Strict 5 Categories)
 The storefront category filter bar strictly features these 5 categories (plus "All"):
 1. **Oil/Canvas** (Masterworks in layered oil glazes on linen and canvas)
